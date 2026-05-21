@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#0f172a" />
+<title>마트 최저가 체커</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html, body { overscroll-behavior: none; }
+  video { background: #000; }
+  .pulse-dot::before {
+    content: ""; display: inline-block; width: 0.5rem; height: 0.5rem;
+    border-radius: 9999px; background: #22c55e; margin-right: 0.4rem;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+</style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+<div class="max-w-md mx-auto p-4 space-y-4">
+
+  <header class="flex items-center justify-between">
+    <h1 class="text-xl font-bold">마트 최저가 체커</h1>
+    <span id="keyStatus" class="text-xs px-2 py-1 rounded bg-slate-700">키 미로드</span>
+  </header>
+
+  <div id="httpsWarn" class="hidden bg-red-900/60 border border-red-500 rounded p-3 text-sm">
+    ⚠️ HTTPS가 아니면 카메라가 작동하지 않습니다. GitHub Pages URL로 접속하세요.
+  </div>
+
+  <!-- 1. 키 로드 단계 -->
+  <section id="stepKey" class="bg-slate-800 rounded-xl p-4 space-y-3">
+    <h2 class="font-semibold text-sm text-slate-300">① USB에서 API 키 파일 선택</h2>
+    <p class="text-xs text-slate-400 leading-relaxed">
+      USB-C 저장장치에 보관된 <code class="text-amber-300">keys.json</code> 파일을 선택하세요.
+      키는 메모리에만 보관되며, 탭을 닫으면 즉시 사라집니다.
+    </p>
+    <label class="block">
+      <input id="keyFile" type="file" accept=".json,.txt,application/json,text/plain"
+             class="block w-full text-sm file:mr-3 file:py-2 file:px-3 file:rounded
+                    file:border-0 file:bg-amber-500 file:text-slate-900 file:font-semibold" />
+    </label>
+    <div id="keyError" class="hidden text-xs text-red-400"></div>
+  </section>
+
+  <!-- 2. 카메라 / 결과 단계 -->
+  <section id="stepCamera" class="hidden bg-slate-800 rounded-xl p-4 space-y-3">
+    <h2 class="font-semibold text-sm text-slate-300">② 상품 한 개를 촬영</h2>
+
+    <div id="videoWrap" class="relative aspect-[3/4] rounded-lg overflow-hidden bg-black">
+      <video id="video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+      <div id="liveDot" class="absolute top-2 left-2 text-[10px] text-green-400 pulse-dot">LIVE</div>
+    </div>
+
+    <div id="previewWrap" class="hidden relative aspect-[3/4] rounded-lg overflow-hidden bg-black">
+      <img id="previewImg" class="w-full h-full object-contain" alt="촬영 미리보기" />
+    </div>
+
+    <div class="flex gap-2">
+      <button id="btnShoot" class="flex-1 bg-amber-500 text-slate-900 font-bold py-3 rounded-lg active:bg-amber-600">
+        📸 촬영
+      </button>
+      <button id="btnRetry" class="hidden flex-1 bg-slate-700 py-3 rounded-lg">다시</button>
+    </div>
+
+    <div id="loading" class="hidden text-center text-sm text-amber-300 py-2">
+      <span class="inline-block animate-pulse">상품 인식 중…</span>
+    </div>
+
+    <div id="resultBox" class="hidden bg-slate-900 rounded-lg p-3 space-y-2">
+      <div class="text-xs text-slate-400">인식 결과 <span id="confBadge"></span></div>
+
+      <label class="block">
+        <span class="text-[11px] text-slate-500">검색어 (수정 가능)</span>
+        <input id="searchQuery" type="text"
+               class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-2 text-sm" />
+      </label>
+
+      <dl class="grid grid-cols-3 gap-1 text-xs">
+        <dt class="text-slate-500">브랜드</dt><dd id="brand" class="col-span-2 text-slate-200"></dd>
+        <dt class="text-slate-500">상품명</dt><dd id="productName" class="col-span-2 text-slate-200"></dd>
+        <dt class="text-slate-500">용량</dt><dd id="size" class="col-span-2 text-slate-200"></dd>
+      </dl>
+
+      <button id="btnSearch" class="w-full bg-green-500 text-slate-900 font-bold py-3 rounded-lg active:bg-green-600">
+        🔍 네이버 쇼핑에서 가격 보기
+      </button>
+    </div>
+
+    <div id="errorBox" class="hidden bg-red-900/60 border border-red-500 rounded p-2 text-xs"></div>
+  </section>
+
+  <footer class="text-[10px] text-slate-500 leading-relaxed pt-2 border-t border-slate-800">
+    🔒 사진은 인식 직후 브라우저 메모리에서 자동 삭제됩니다. 저장소 일체 사용 안 함.<br/>
+    ⚠️ Gemini 무료 티어 정책상 사진은 Google 모델 개선에 사용될 수 있습니다.
+  </footer>
+
+</div>
+
+<script>
+"use strict";
+
+/* ───── 메모리 상태 (전부 휘발 대상) ───── */
+const state = {
+  apiKey: null,      // USB에서 로드된 Gemini 키
+  stream: null,      // MediaStream
+  capturedB64: null  // 캡처 이미지 (인식 후 즉시 폐기)
+};
+
+/* ───── DOM ───── */
+const $ = id => document.getElementById(id);
+const httpsWarn = $("httpsWarn");
+const keyStatus = $("keyStatus");
+const stepKey = $("stepKey");
+const stepCamera = $("stepCamera");
+const keyFile = $("keyFile");
+const keyError = $("keyError");
+const video = $("video");
+const videoWrap = $("videoWrap");
+const previewWrap = $("previewWrap");
+const previewImg = $("previewImg");
+const btnShoot = $("btnShoot");
+const btnRetry = $("btnRetry");
+const loading = $("loading");
+const resultBox = $("resultBox");
+const errorBox = $("errorBox");
+
+/* ───── HTTPS 체크 ───── */
+if (location.protocol !== "https:" && location.hostname !== "localhost") {
+  httpsWarn.classList.remove("hidden");
+}
+
+/* ───── 키 로드 ───── */
+keyFile.addEventListener("change", async (e) => {
+  keyError.classList.add("hidden");
+  const f = e.target.files?.[0];
+  if (!f) return;
+  try {
+    const text = (await f.text()).replace(/^﻿/, ""); // 메모장 UTF-8 BOM 제거
+    let key = null;
+    if (f.name.endsWith(".json")) {
+      const obj = JSON.parse(text);
+      key = obj.gemini || obj.GEMINI_API_KEY || obj.apiKey;
+    } else {
+      key = text.trim();
+    }
+    if (!key || !key.startsWith("AIza")) {
+      throw new Error("유효한 Gemini API 키를 찾을 수 없습니다 (AIza로 시작해야 함)");
+    }
+    state.apiKey = key;
+    keyStatus.textContent = "키 로드됨";
+    keyStatus.className = "text-xs px-2 py-1 rounded bg-green-700";
+    stepCamera.classList.remove("hidden");
+    keyFile.value = ""; // 파일 입력 초기화
+    await startCamera();
+  } catch (err) {
+    keyError.textContent = "❌ " + err.message;
+    keyError.classList.remove("hidden");
+  }
+});
+
+/* ───── 카메라 시작 ───── */
+async function startCamera() {
+  stopCamera();
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } },
+      audio: false
+    });
+    video.srcObject = state.stream;
+  } catch (err) {
+    showError("카메라를 열 수 없습니다: " + err.message);
+  }
+}
+
+function stopCamera() {
+  if (state.stream) {
+    state.stream.getTracks().forEach(t => t.stop());
+    state.stream = null;
+  }
+  if (video.srcObject) {
+    video.srcObject = null;
+  }
+}
+
+/* ───── 촬영 ───── */
+btnShoot.addEventListener("click", async () => {
+  if (!state.stream) { await startCamera(); return; }
+
+  // 1) 비디오 프레임 → canvas (휘발성, 함수 스코프)
+  const v = video;
+  const vw = v.videoWidth, vh = v.videoHeight;
+  if (!vw) return;
+
+  const maxDim = 1024;
+  const scale = Math.min(1, maxDim / Math.max(vw, vh));
+  const cw = Math.round(vw * scale), ch = Math.round(vh * scale);
+
+  let canvas = document.createElement("canvas");
+  canvas.width = cw; canvas.height = ch;
+  let ctx = canvas.getContext("2d");
+  ctx.drawImage(v, 0, 0, cw, ch);
+
+  // 2) 미리보기 (Object URL — 곧 revoke)
+  const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.85));
+  const objUrl = URL.createObjectURL(blob);
+  previewImg.src = objUrl;
+  previewWrap.classList.remove("hidden");
+  videoWrap.classList.add("hidden");
+  btnShoot.classList.add("hidden");
+  btnRetry.classList.remove("hidden");
+  loading.classList.remove("hidden");
+  resultBox.classList.add("hidden");
+  errorBox.classList.add("hidden");
+
+  // 카메라 즉시 종료 (휘발 1단계)
+  stopCamera();
+
+  // 3) base64 추출
+  state.capturedB64 = canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+
+  // canvas 정리
+  ctx.clearRect(0, 0, cw, ch);
+  canvas.width = 0; canvas.height = 0;
+  ctx = null; canvas = null;
+
+  // 4) Gemini 호출
+  try {
+    const result = await callGemini(state.capturedB64);
+    renderResult(result);
+  } catch (err) {
+    showError("인식 실패: " + err.message);
+  } finally {
+    // 휘발 2단계: 이미지 데이터 즉시 제거
+    state.capturedB64 = null;
+    URL.revokeObjectURL(objUrl);
+    loading.classList.add("hidden");
+  }
+});
+
+/* ───── 다시 촬영 ───── */
+btnRetry.addEventListener("click", async () => {
+  previewWrap.classList.add("hidden");
+  previewImg.removeAttribute("src");
+  videoWrap.classList.remove("hidden");
+  btnShoot.classList.remove("hidden");
+  btnRetry.classList.add("hidden");
+  resultBox.classList.add("hidden");
+  errorBox.classList.add("hidden");
+  await startCamera();
+});
+
+/* ───── Gemini 호출 ───── */
+async function callGemini(b64) {
+  const prompt = `이 사진은 한국 마트 진열대에 놓인 상품을 촬영한 것입니다.
+사진의 주된 상품 한 개에서 다음 정보를 추출해 JSON으로만 응답하세요.
+
+규칙:
+- 가격표·할인 스티커·행사 문구·진열 번호는 무시
+- 한글 우선, 한글이 없으면 영문 그대로
+- size는 용량/중량/개수 (예: "500ml", "1.5L", "100g", "5개입")
+- searchQuery는 네이버 쇼핑에서 정확히 검색되도록: "[브랜드] [상품명] [용량]" 순서로 공백 결합
+- confidence는 low/medium/high 중 하나
+
+응답 형식 (JSON만, 코드블록 금지):
+{"brand":"","productName":"","size":"","confidence":"","searchQuery":""}`;
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+  const body = {
+    contents: [{
+      parts: [
+        { text: prompt },
+        { inline_data: { mime_type: "image/jpeg", data: b64 } }
+      ]
+    }],
+    generationConfig: { temperature: 0.1, responseMimeType: "application/json" }
+  };
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini API ${res.status}: ${errText.slice(0, 200)}`);
+  }
+
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error("응답이 비어 있습니다");
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    // 코드 블록으로 감싸진 경우 대비
+    const m = text.match(/\{[\s\S]*\}/);
+    if (m) return JSON.parse(m[0]);
+    throw new Error("JSON 파싱 실패");
+  }
+}
+
+/* ───── 결과 표시 ───── */
+function renderResult(r) {
+  const conf = (r.confidence || "").toLowerCase();
+  const confColor = conf === "high" ? "bg-green-600" : conf === "medium" ? "bg-amber-600" : "bg-red-600";
+  $("confBadge").innerHTML = `<span class="ml-1 inline-block px-1.5 py-0.5 rounded text-[10px] ${confColor}">${r.confidence || "?"}</span>`;
+  $("brand").textContent = r.brand || "-";
+  $("productName").textContent = r.productName || "-";
+  $("size").textContent = r.size || "-";
+  $("searchQuery").value = r.searchQuery || [r.brand, r.productName, r.size].filter(Boolean).join(" ");
+  resultBox.classList.remove("hidden");
+}
+
+/* ───── 검색 ───── */
+$("btnSearch").addEventListener("click", () => {
+  const q = $("searchQuery").value.trim();
+  if (!q) return;
+  const url = `https://search.shopping.naver.com/search/all?query=${encodeURIComponent(q)}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+  // 휘발 3단계: 60초 후 결과 자동 초기화
+  setTimeout(() => {
+    $("searchQuery").value = "";
+    $("brand").textContent = $("productName").textContent = $("size").textContent = "-";
+    resultBox.classList.add("hidden");
+  }, 60000);
+});
+
+/* ───── 에러 ───── */
+function showError(msg) {
+  errorBox.textContent = "❌ " + msg;
+  errorBox.classList.remove("hidden");
+}
+
+/* ───── 페이지 unload 시 키 wipe ───── */
+window.addEventListener("beforeunload", () => {
+  stopCamera();
+  state.capturedB64 = null;
+  if (state.apiKey) {
+    // 메모리 덮어쓰기 시도 (JS 문자열 불변이라 보장은 안 되지만 명시적 nulling)
+    state.apiKey = "\0".repeat(state.apiKey.length);
+    state.apiKey = null;
+  }
+});
+
+</script>
+</body>
+</html>

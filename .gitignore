@@ -1,0 +1,11 @@
+# API 키 파일은 절대 커밋 금지 — USB에만 보관
+keys.json
+keys.txt
+*.key
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
