@@ -86,9 +86,15 @@
         <dt class="text-slate-500">용량</dt><dd id="size" class="col-span-2 text-slate-200"></dd>
       </dl>
 
-      <button id="btnSearch" class="w-full bg-green-500 text-slate-900 font-bold py-3 rounded-lg active:bg-green-600">
-        🔍 네이버 쇼핑에서 가격 보기
-      </button>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btnNaver" class="bg-green-500 text-slate-900 font-bold py-3 rounded-lg active:bg-green-600">
+          🔍 네이버 쇼핑
+        </button>
+        <button id="btnCoupang" class="bg-red-500 text-white font-bold py-3 rounded-lg active:bg-red-600">
+          🛒 쿠팡
+        </button>
+      </div>
+      <p class="text-[10px] text-slate-500 text-center">버튼별로 새 탭이 열립니다. 두 사이트의 가격을 비교해 보세요.</p>
     </div>
 
     <div id="errorBox" class="hidden bg-red-900/60 border border-red-500 rounded p-2 text-xs"></div>
@@ -318,18 +324,31 @@ function renderResult(r) {
 }
 
 /* ───── 검색 ───── */
-$("btnSearch").addEventListener("click", () => {
-  const q = $("searchQuery").value.trim();
-  if (!q) return;
-  const url = `https://search.shopping.naver.com/search/all?query=${encodeURIComponent(q)}`;
-  window.open(url, "_blank", "noopener,noreferrer");
-  // 휘발 3단계: 60초 후 결과 자동 초기화
-  setTimeout(() => {
+const SEARCH_URLS = {
+  naver:   q => `https://search.shopping.naver.com/search/all?query=${encodeURIComponent(q)}`,
+  coupang: q => `https://www.coupang.com/np/search?component=&q=${encodeURIComponent(q)}&channel=user`
+};
+
+let wipeTimer = null;
+function scheduleWipe() {
+  if (wipeTimer) clearTimeout(wipeTimer);
+  wipeTimer = setTimeout(() => {
     $("searchQuery").value = "";
     $("brand").textContent = $("productName").textContent = $("size").textContent = "-";
     resultBox.classList.add("hidden");
+    wipeTimer = null;
   }, 60000);
-});
+}
+
+function openSearch(site) {
+  const q = $("searchQuery").value.trim();
+  if (!q) return;
+  window.open(SEARCH_URLS[site](q), "_blank", "noopener,noreferrer");
+  scheduleWipe(); // 마지막 클릭 기준 60초 후 휘발
+}
+
+$("btnNaver").addEventListener("click", () => openSearch("naver"));
+$("btnCoupang").addEventListener("click", () => openSearch("coupang"));
 
 /* ───── 에러 ───── */
 function showError(msg) {
