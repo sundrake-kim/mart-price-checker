@@ -1,0 +1,25 @@
+{
+  "name": "마트 최저가 체커",
+  "short_name": "최저가체커",
+  "description": "마트 진열 상품 촬영 → Gemini 인식 → 네이버/쿠팡/알리 검색",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1c2841",
+  "theme_color": "#1c2841",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
