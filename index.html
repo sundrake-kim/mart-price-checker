@@ -86,15 +86,18 @@
         <dt class="text-slate-500">용량</dt><dd id="size" class="col-span-2 text-slate-200"></dd>
       </dl>
 
-      <div class="grid grid-cols-2 gap-2">
-        <button id="btnNaver" class="bg-green-500 text-slate-900 font-bold py-3 rounded-lg active:bg-green-600">
-          🔍 네이버 쇼핑
+      <div class="grid grid-cols-3 gap-2">
+        <button id="btnNaver" class="bg-green-500 text-slate-900 font-bold py-3 rounded-lg active:bg-green-600 text-sm">
+          🔍 네이버
         </button>
-        <button id="btnCoupang" class="bg-red-500 text-white font-bold py-3 rounded-lg active:bg-red-600">
+        <button id="btnCoupang" class="bg-red-500 text-white font-bold py-3 rounded-lg active:bg-red-600 text-sm">
           🛒 쿠팡
         </button>
+        <button id="btnAli" class="bg-orange-500 text-white font-bold py-3 rounded-lg active:bg-orange-600 text-sm">
+          🌏 알리
+        </button>
       </div>
-      <p class="text-[10px] text-slate-500 text-center">버튼별로 새 탭이 열립니다. 두 사이트의 가격을 비교해 보세요.</p>
+      <p class="text-[10px] text-slate-500 text-center">버튼별로 새 탭이 열립니다. 식품·신선식품은 알리에 결과가 빈약할 수 있습니다.</p>
     </div>
 
     <div id="errorBox" class="hidden bg-red-900/60 border border-red-500 rounded p-2 text-xs"></div>
@@ -326,7 +329,8 @@ function renderResult(r) {
 /* ───── 검색 ───── */
 const SEARCH_URLS = {
   naver:   q => `https://search.shopping.naver.com/search/all?query=${encodeURIComponent(q)}`,
-  coupang: q => `https://www.coupang.com/np/search?component=&q=${encodeURIComponent(q)}&channel=user`
+  coupang: q => `https://www.coupang.com/np/search?component=&q=${encodeURIComponent(q)}&channel=user`,
+  ali:     q => `https://ko.aliexpress.com/wholesale?SearchText=${encodeURIComponent(q)}`
 };
 
 let wipeTimer = null;
@@ -349,6 +353,7 @@ function openSearch(site) {
 
 $("btnNaver").addEventListener("click", () => openSearch("naver"));
 $("btnCoupang").addEventListener("click", () => openSearch("coupang"));
+$("btnAli").addEventListener("click", () => openSearch("ali"));
 
 /* ───── 에러 ───── */
 function showError(msg) {
